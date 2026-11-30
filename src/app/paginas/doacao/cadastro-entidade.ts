@@ -1,9 +1,17 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso } from '../../compartilhado/componentes/aviso';
+import { CaixaAceite } from '../../compartilhado/componentes/formulario/caixa-aceite';
 import { CampoTexto } from '../../compartilhado/componentes/formulario/campo-texto';
-import { EnvioService, mensagemDoErro } from '../../compartilhado/servicos/envio.service';
+import {
+  EnvioService,
+  ErroDeEnvio,
+  errosDeCampo,
+  juntarErros,
+  mensagemDoErro,
+} from '../../compartilhado/servicos/envio.service';
 import { GrupoOpcoes, Opcao } from '../../compartilhado/componentes/formulario/grupo-opcoes';
+import { mensagemDoDocumento } from '../../compartilhado/utilitarios/documento';
 import { telefoneValido } from '../../compartilhado/utilitarios/telefone';
 import { Tela } from '../../compartilhado/componentes/layout/tela';
 
@@ -15,7 +23,10 @@ const SEM_ERROS = {
   bairro: '',
   ano: '',
   descricao: '',
+  consentimento: '',
 };
+
+type Campo = keyof typeof SEM_ERROS;
 
 /** Valores que a API espera (maiúsculas, com sublinhado). */
 const TIPO_ENTIDADE: Record<string, string> = {
@@ -23,10 +34,22 @@ const TIPO_ENTIDADE: Record<string, string> = {
   'cozinha-solidaria': 'COZINHA_SOLIDARIA',
 };
 
+/** Nome do campo na API → campo desta tela, para mostrar o erro do back no lugar certo. */
+const CAMPO_DA_API: Record<string, Campo> = {
+  tipo: 'tipo',
+  nome: 'nome',
+  documento: 'documento',
+  contato: 'telefone',
+  bairro: 'bairro',
+  anoInicio: 'ano',
+  descricaoAtividades: 'descricao',
+  consentimentoLgpd: 'consentimento',
+};
+
 /** Tela 07 - Cadastro de entidade */
 @Component({
   selector: 'app-cadastro-entidade',
-  imports: [Tela, Aviso, CampoTexto, GrupoOpcoes, RouterLink],
+  imports: [Tela, Aviso, CampoTexto, CaixaAceite, GrupoOpcoes, RouterLink],
   template: `
     <app-tela titulo="Cadastro de entidade" voltarPara="/">
       @if (enviado()) {
@@ -62,7 +85,7 @@ const TIPO_ENTIDADE: Record<string, string> = {
           <app-campo-texto
             campoId="documento"
             rotulo="CNPJ ou CPF"
-            placeholder="Somente números"
+            placeholder="Pode deixar em branco"
             [(valor)]="documento"
             [erro]="erros().documento"
           />
@@ -104,6 +127,15 @@ const TIPO_ENTIDADE: Record<string, string> = {
 
           <app-aviso>Você pode usar o e-mail que preferir. Não é obrigatório ter conta Google.</app-aviso>
 
+          <app-caixa-aceite
+            campoId="consentimento"
+            [(valor)]="consentimento"
+            [erro]="erros().consentimento"
+          >
+            Concordo que o Banco de Alimentos do Recife use os dados da entidade para entrar em
+            contato e analisar este pré-cadastro.
+          </app-caixa-aceite>
+
           @if (temErros()) {
             <app-aviso tipo="erro" titulo="Falta preencher alguns campos">
               Veja as mensagens em vermelho, corrija e toque de novo em "Enviar pré-cadastro".
@@ -137,41 +169,48 @@ export class CadastroEntidade {
   protected readonly bairro = signal('');
   protected readonly ano = signal('');
   protected readonly descricao = signal('');
+  protected readonly consentimento = signal(false);
 
   private readonly tentou = signal(false);
   protected readonly enviando = signal(false);
   protected readonly enviado = signal(false);
   protected readonly erroEnvio = signal<{ titulo: string; texto: string } | null>(null);
 
+  /** Erros que o back devolveu no último envio, já no nome dos campos desta tela. */
+  private readonly errosDoBack = signal<Partial<Record<Campo, string>>>({});
+
   /** Mensagens de erro de cada campo. Só aparecem depois da primeira tentativa de enviar. */
-  protected readonly erros = computed(() => (this.tentou() ? this.validar() : SEM_ERROS));
+  protected readonly erros = computed(() =>
+    juntarErros(this.tentou() ? this.validar() : SEM_ERROS, this.errosDoBack()),
+  );
   protected readonly temErros = computed(() => Object.values(this.erros()).some(Boolean));
 
   private validar() {
-    const digitos = this.documento().replace(/\D/g, '');
-    const documentoOk =
-      this.documento().trim() === '' || digitos.length === 11 || digitos.length === 14;
-
     const ano = Number(this.ano());
     const anoOk = /^\d{4}$/.test(this.ano().trim()) && ano >= 1900 && ano <= new Date().getFullYear();
 
     return {
       tipo: this.tipo() ? '' : 'Escolha o tipo da entidade.',
       nome: this.nome().trim() ? '' : 'Escreva o nome da entidade.',
-      documento: documentoOk ? '' : 'Digite só números: 11 para CPF ou 14 para CNPJ.',
+      documento: mensagemDoDocumento(this.documento()),
       telefone: telefoneValido(this.telefone())
         ? ''
         : 'Digite o telefone com DDD. Exemplo: (81) 90000-0000',
       bairro: this.bairro().trim() ? '' : 'Diga o bairro onde a entidade funciona.',
       ano: anoOk ? '' : 'Digite o ano com 4 números. Exemplo: 2018',
       descricao: this.descricao().trim() ? '' : 'Conte em poucas linhas o que a entidade faz.',
+      consentimento: this.consentimento()
+        ? ''
+        : 'Marque a caixa para concordar com o uso dos dados e enviar o cadastro.',
     };
   }
 
   protected async enviar(evento: Event): Promise<void> {
     evento.preventDefault();
     this.tentou.set(true);
-    if (this.temErros()) return;
+    this.errosDoBack.set({});
+    // Só os erros da própria tela bloqueiam o envio. Os do back só aparecem depois dele.
+    if (Object.values(this.validar()).some(Boolean)) return;
 
     this.erroEnvio.set(null);
     this.enviando.set(true);
@@ -184,12 +223,20 @@ export class CadastroEntidade {
         bairro: this.bairro(),
         anoInicio: Number(this.ano()),
         descricaoAtividades: this.descricao(),
-        // TODO: trocar por uma caixa de aceite marcada pela pessoa na tela.
-        consentimentoLgpd: true,
+        consentimentoLgpd: this.consentimento(),
       });
       this.enviado.set(true);
     } catch (erro) {
-      this.erroEnvio.set(mensagemDoErro(erro));
+      const doBack = errosDeCampo(erro, CAMPO_DA_API);
+      if (erro instanceof ErroDeEnvio && erro.motivo === 'documento-invalido') {
+        this.errosDoBack.set({
+          documento: 'Esse CPF ou CNPJ não confere. Confira os números ou deixe em branco.',
+        });
+      } else if (Object.keys(doBack).length > 0) {
+        this.errosDoBack.set(doBack);
+      } else {
+        this.erroEnvio.set(mensagemDoErro(erro));
+      }
     } finally {
       this.enviando.set(false);
     }

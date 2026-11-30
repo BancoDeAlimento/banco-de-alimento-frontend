@@ -1,13 +1,21 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Aviso } from '../../compartilhado/componentes/aviso';
+import { CaixaAceite } from '../../compartilhado/componentes/formulario/caixa-aceite';
 import { CampoTexto } from '../../compartilhado/componentes/formulario/campo-texto';
-import { EnvioService, mensagemDoErro } from '../../compartilhado/servicos/envio.service';
+import {
+  EnvioService,
+  errosDeCampo,
+  juntarErros,
+  mensagemDoErro,
+} from '../../compartilhado/servicos/envio.service';
 import { GrupoOpcoes, Opcao } from '../../compartilhado/componentes/formulario/grupo-opcoes';
 import { telefoneValido } from '../../compartilhado/utilitarios/telefone';
 import { Tela } from '../../compartilhado/componentes/layout/tela';
 
-const SEM_ERROS = { quem: '', nome: '', telefone: '', oQue: '', entrega: '' };
+const SEM_ERROS = { quem: '', nome: '', telefone: '', oQue: '', entrega: '', consentimento: '' };
+
+type Campo = keyof typeof SEM_ERROS;
 
 /** Valores que a API espera (maiúsculas, com sublinhado). */
 const TIPO_DOADOR: Record<string, string> = {
@@ -20,10 +28,20 @@ const FORMA_ENTREGA: Record<string, string> = {
   busquem: 'PRECISA_COLETA',
 };
 
+/** Nome do campo na API → campo desta tela, para mostrar o erro do back no lugar certo. */
+const CAMPO_DA_API: Record<string, Campo> = {
+  tipoDoador: 'quem',
+  nomeDoador: 'nome',
+  contato: 'telefone',
+  descricaoAlimentos: 'oQue',
+  formaEntrega: 'entrega',
+  consentimentoLgpd: 'consentimento',
+};
+
 /** Tela 03 - Quero doar */
 @Component({
   selector: 'app-quero-doar',
-  imports: [Tela, Aviso, CampoTexto, GrupoOpcoes, RouterLink],
+  imports: [Tela, Aviso, CampoTexto, CaixaAceite, GrupoOpcoes, RouterLink],
   template: `
     <app-tela titulo="Quero doar" voltarPara="/">
       @if (enviado()) {
@@ -96,6 +114,15 @@ const FORMA_ENTREGA: Record<string, string> = {
             Para volumes grandes ou doações que se repetem, a equipe pode combinar a coleta com você.
           </p>
 
+          <app-caixa-aceite
+            campoId="consentimento"
+            [(valor)]="consentimento"
+            [erro]="erros().consentimento"
+          >
+            Concordo que o Banco de Alimentos do Recife use os meus dados para entrar em contato e
+            combinar a entrega desta doação.
+          </app-caixa-aceite>
+
           @if (temErros()) {
             <app-aviso tipo="erro" titulo="Falta preencher alguns campos">
               Veja as mensagens em vermelho, corrija e toque de novo em "Enviar oferta de doação".
@@ -133,14 +160,20 @@ export class QueroDoar {
   protected readonly oQue = signal('');
   protected readonly quantidade = signal('');
   protected readonly entrega = signal<string | null>(null);
+  protected readonly consentimento = signal(false);
 
   private readonly tentou = signal(false);
   protected readonly enviando = signal(false);
   protected readonly enviado = signal(false);
   protected readonly erroEnvio = signal<{ titulo: string; texto: string } | null>(null);
 
+  /** Erros que o back devolveu no último envio, já no nome dos campos desta tela. */
+  private readonly errosDoBack = signal<Partial<Record<Campo, string>>>({});
+
   /** Mensagens de erro de cada campo. Só aparecem depois da primeira tentativa de enviar. */
-  protected readonly erros = computed(() => (this.tentou() ? this.validar() : SEM_ERROS));
+  protected readonly erros = computed(() =>
+    juntarErros(this.tentou() ? this.validar() : SEM_ERROS, this.errosDoBack()),
+  );
   protected readonly temErros = computed(() => Object.values(this.erros()).some(Boolean));
 
   private validar() {
@@ -152,13 +185,18 @@ export class QueroDoar {
         : 'Digite o telefone com DDD. Exemplo: (81) 90000-0000',
       oQue: this.oQue().trim() ? '' : 'Conte o que você vai doar.',
       entrega: this.entrega() ? '' : 'Escolha como prefere entregar.',
+      consentimento: this.consentimento()
+        ? ''
+        : 'Marque a caixa para concordar com o uso dos seus dados e enviar a oferta.',
     };
   }
 
   protected async enviar(evento: Event): Promise<void> {
     evento.preventDefault();
     this.tentou.set(true);
-    if (this.temErros()) return;
+    this.errosDoBack.set({});
+    // Só os erros da própria tela bloqueiam o envio. Os do back só aparecem depois dele.
+    if (Object.values(this.validar()).some(Boolean)) return;
 
     this.erroEnvio.set(null);
     this.enviando.set(true);
@@ -170,12 +208,16 @@ export class QueroDoar {
         descricaoAlimentos: this.oQue(),
         quantidadeAproximada: this.quantidade() || null,
         formaEntrega: FORMA_ENTREGA[this.entrega()!],
-        // TODO: trocar por uma caixa de aceite marcada pela pessoa na tela.
-        consentimentoLgpd: true,
+        consentimentoLgpd: this.consentimento(),
       });
       this.enviado.set(true);
     } catch (erro) {
-      this.erroEnvio.set(mensagemDoErro(erro));
+      const doBack = errosDeCampo(erro, CAMPO_DA_API);
+      if (Object.keys(doBack).length > 0) {
+        this.errosDoBack.set(doBack);
+      } else {
+        this.erroEnvio.set(mensagemDoErro(erro));
+      }
     } finally {
       this.enviando.set(false);
     }
