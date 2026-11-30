@@ -1,12 +1,19 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { firstValueFrom } from 'rxjs';
+import { environment } from '../../../environments/environment';
 
-export type MotivoDoErro = 'sem-internet' | 'servidor';
+export type MotivoDoErro =
+  | 'sem-internet'
+  | 'servidor'
+  | 'muitas-tentativas'
+  | 'documento-invalido';
 
 export class ErroDeEnvio extends Error {
   motivo: MotivoDoErro;
 
-  constructor(motivo: MotivoDoErro) {
-    super(motivo);
+  constructor(motivo: MotivoDoErro, mensagem?: string) {
+    super(mensagem ?? motivo);
     this.motivo = motivo;
   }
 }
@@ -19,6 +26,19 @@ export function mensagemDoErro(erro: unknown): { titulo: string; texto: string }
       texto: 'Seus dados continuam na tela. Conecte-se à internet e toque em "Tentar de novo".',
     };
   }
+  if (erro instanceof ErroDeEnvio && erro.motivo === 'muitas-tentativas') {
+    return {
+      titulo: 'Muitas tentativas seguidas',
+      texto: 'Aguarde um minuto e toque em "Tentar de novo". Seus dados continuam aqui.',
+    };
+  }
+  if (erro instanceof ErroDeEnvio && erro.motivo === 'documento-invalido') {
+    return {
+      titulo: 'CNPJ ou CPF inválido',
+      texto:
+        'Confira os números digitados no campo CNPJ ou CPF e tente de novo. Se não tiver o documento agora, pode deixar o campo em branco.',
+    };
+  }
   return {
     titulo: 'Não conseguimos enviar',
     texto:
@@ -26,29 +46,52 @@ export function mensagemDoErro(erro: unknown): { titulo: string; texto: string }
   };
 }
 
-/**
- * Envia pedidos, ofertas de doação e pré-cadastros.
- *
- * TODO (time do back-end): o envio abaixo é simulado. Quando a API Spring Boot
- * tiver os endpoints, troque o corpo de `enviar` por uma chamada com HttpClient
- * (provideHttpClient em app.config.ts). Se a chamada falhar, lance `new ErroDeEnvio('servidor')`
- * e as telas já mostram o aviso de erro.
- */
-@Injectable({ providedIn: 'root' })
-export class EnvioService {
-  async enviar(_tipo: 'pedido' | 'doacao' | 'entidade', _dados: unknown): Promise<string> {
-    if (!navigator.onLine) throw new ErroDeEnvio('sem-internet');
+type Tipo = 'pedido' | 'doacao' | 'entidade';
 
-    await new Promise((resolver) => setTimeout(resolver, 800));
-    return gerarCodigo();
-  }
+const ROTAS: Record<Tipo, string> = {
+  pedido: '/api/pedidos',
+  doacao: '/api/doacoes',
+  entidade: '/api/entidades',
+};
+
+interface RespostaEnvio {
+  codigoExibicao?: string; // só em /api/pedidos
+  id?: number; // em /api/doacoes e /api/entidades
 }
 
-function gerarCodigo(): string {
-  const letras = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sem O, I, L, 0 e 1 para não confundir
-  let codigo = '';
-  for (let i = 0; i < 6; i++) {
-    codigo += letras[Math.floor(Math.random() * letras.length)];
+/** Formato de erro do back (ProblemDetail do Spring). */
+interface ProblemaDoBack {
+  detail?: string;
+  status?: number;
+  title?: string;
+}
+
+@Injectable({ providedIn: 'root' })
+export class EnvioService {
+  private http = inject(HttpClient);
+
+  async enviar(tipo: Tipo, dados: unknown): Promise<string> {
+    if (!navigator.onLine) throw new ErroDeEnvio('sem-internet');
+
+    try {
+      const resposta = await firstValueFrom(
+        this.http.post<RespostaEnvio>(`${environment.apiUrl}${ROTAS[tipo]}`, dados),
+      );
+      return resposta.codigoExibicao ?? String(resposta.id ?? '');
+    } catch (erro) {
+      if (erro instanceof HttpErrorResponse) {
+        if (erro.status === 429) {
+          throw new ErroDeEnvio('muitas-tentativas');
+        }
+        if (erro.status === 400) {
+          const problema = erro.error as ProblemaDoBack | null;
+          if (problema?.detail?.startsWith('Documento inválido')) {
+            throw new ErroDeEnvio('documento-invalido', problema.detail);
+          }
+        }
+      }
+      console.error('Falha ao enviar', tipo, erro);
+      throw new ErroDeEnvio('servidor');
+    }
   }
-  return codigo;
 }
