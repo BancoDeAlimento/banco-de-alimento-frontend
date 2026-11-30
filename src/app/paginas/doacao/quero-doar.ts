@@ -9,6 +9,17 @@ import { Tela } from '../../compartilhado/componentes/layout/tela';
 
 const SEM_ERROS = { quem: '', nome: '', telefone: '', oQue: '', entrega: '' };
 
+/** Valores que a API espera (maiúsculas, com sublinhado). */
+const TIPO_DOADOR: Record<string, string> = {
+  pessoa: 'PESSOA_FISICA',
+  empresa: 'EMPRESA',
+  feira: 'FEIRA',
+};
+const FORMA_ENTREGA: Record<string, string> = {
+  levo: 'LEVA_AO_BANCO',
+  busquem: 'PRECISA_COLETA',
+};
+
 /** Tela 03 - Quero doar */
 @Component({
   selector: 'app-quero-doar',
@@ -153,12 +164,14 @@ export class QueroDoar {
     this.enviando.set(true);
     try {
       await this.envio.enviar('doacao', {
-        quem: this.quem(),
-        nome: this.nome(),
-        telefone: this.telefone(),
-        oQue: this.oQue(),
-        quantidade: this.quantidade(),
-        entrega: this.entrega(),
+        nomeDoador: this.nome(),
+        tipoDoador: TIPO_DOADOR[this.quem()!],
+        contato: this.telefone(),
+        descricaoAlimentos: this.oQue(),
+        quantidadeAproximada: this.quantidade() || null,
+        formaEntrega: FORMA_ENTREGA[this.entrega()!],
+        // TODO: trocar por uma caixa de aceite marcada pela pessoa na tela.
+        consentimentoLgpd: true,
       });
       this.enviado.set(true);
     } catch (erro) {

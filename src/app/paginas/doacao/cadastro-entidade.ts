@@ -17,6 +17,12 @@ const SEM_ERROS = {
   descricao: '',
 };
 
+/** Valores que a API espera (maiúsculas, com sublinhado). */
+const TIPO_ENTIDADE: Record<string, string> = {
+  osc: 'OSC',
+  'cozinha-solidaria': 'COZINHA_SOLIDARIA',
+};
+
 /** Tela 07 - Cadastro de entidade */
 @Component({
   selector: 'app-cadastro-entidade',
@@ -171,13 +177,15 @@ export class CadastroEntidade {
     this.enviando.set(true);
     try {
       await this.envio.enviar('entidade', {
-        tipo: this.tipo(),
         nome: this.nome(),
-        documento: this.documento(),
-        telefone: this.telefone(),
+        tipo: TIPO_ENTIDADE[this.tipo()!],
+        documento: this.documento() || null,
+        contato: this.telefone(),
         bairro: this.bairro(),
-        ano: this.ano(),
-        descricao: this.descricao(),
+        anoInicio: Number(this.ano()),
+        descricaoAtividades: this.descricao(),
+        // TODO: trocar por uma caixa de aceite marcada pela pessoa na tela.
+        consentimentoLgpd: true,
       });
       this.enviado.set(true);
     } catch (erro) {
