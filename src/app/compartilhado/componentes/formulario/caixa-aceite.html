@@ -1,0 +1,17 @@
+<div class="grupo">
+  <label class="aceite" [attr.for]="campoId()">
+    <input
+      type="checkbox"
+      [id]="campoId()"
+      [checked]="valor()"
+      [attr.aria-invalid]="erro() ? 'true' : null"
+      [attr.aria-describedby]="erro() ? campoId() + '-erro' : null"
+      (change)="alternar($event)"
+    />
+    <span><ng-content /></span>
+  </label>
+
+  @if (erro()) {
+    <p class="erro" [id]="campoId() + '-erro'">{{ erro() }}</p>
+  }
+</div>
