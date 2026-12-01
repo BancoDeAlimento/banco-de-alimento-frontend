@@ -206,10 +206,8 @@ O navegador só aceita a resposta se o backend liberar a origem do frontend. A v
 - O passo 6 do pedido só pergunta se a pessoa tem documento, sem pedir o número. Por isso `cpf` e `nis` não são enviados (a API aceita sem eles).
 - Quem escolhe "deixem recado" no passo 5 não informa o nome do CRAS ou da entidade. O pedido vai com o texto "CRAS ou entidade mais próxima" e o tipo `RECADO_CRAS_ENTIDADE`.
 - Falta a tela para acompanhar o pedido pelo código (a API já tem `GET /api/pedidos/{codigo}`).
-- Layout de desktop dos passos do pedido, "Pedido enviado" e "Cadastro de entidade".
 - `href="#contato"` em "Contato e endereço" é provisório (falta a página de contato).
 - "Sou produtor rural" e "Conhecer o Banco" levam para `/em-breve`.
-- Placeholder "macarrão" no código e "macaxeira" no Figma.
 
 ## Como contribuir
 
