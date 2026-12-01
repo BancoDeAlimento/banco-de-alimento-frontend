@@ -27,7 +27,7 @@ O frontend é o Banco de Alimentos do Recife: um serviço público ligado à Sec
 - [x] Páginas "Em breve" e "Página não encontrada"
 - [x] PWA: app instalável, com manifesto e service worker
 - [x] Layout de desktop: início, "Quero ajudar", "Preciso de alimento" e "Quero doar"
-- [ ] Layout de desktop dos passos do pedido, "Pedido enviado" e "Cadastro de entidade"
+- [x] Layout de desktop dos passos do pedido, "Pedido enviado" e "Cadastro de entidade"
 
 ## Integrantes
 
