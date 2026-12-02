@@ -8,7 +8,11 @@ Site publicado: https://banco-de-alimento-frontend.vercel.app
 
 ## Sobre o projeto
 
-O Banco de Alimentos conecta quem tem alimentos para doar com quem precisa receber. A ideia é facilitar o cadastro das doações e o controle do que está disponível, evitando desperdício.
+**Nome do projeto:** Banco de Alimentos do Recife.
+
+**Proposta:** o Banco de Alimentos conecta quem tem alimentos para doar com quem precisa receber. A ideia é facilitar o cadastro das doações e o controle do que está disponível, evitando desperdício.
+
+**Objetivo desta aplicação:** oferecer a interface web em que as pessoas pedem alimento, oferecem doações e entidades se pré-cadastram. Todos os dados mostrados e enviados passam pela API do backend (Java + Spring Boot).
 
 O frontend é o Banco de Alimentos do Recife: um serviço público ligado à Secretaria de Assistência Social e Combate à Fome. As telas foram pensadas para qualquer pessoa usar, com texto grande, botão "Ouvir" (leitura em voz alta) e aviso quando a internet cai.
 
@@ -31,13 +35,13 @@ O frontend é o Banco de Alimentos do Recife: um serviço público ligado à Sec
 
 ## Integrantes
 
-| Nome | Área |
+| Nome completo | Área |
 | --- | --- |
 | Allany Dias | Frontend |
-| Vinícius Santiago | Frontend |
+| Vinicius Nascimento | Frontend |
 | Mayara Marina | Frontend |
 | Victoria Soares | Backend |
-| Luis Gabriel | Backend |
+| Luiz Gabriel | Backend |
 | Filipe Gabriel | Backend |
 
 ## Tecnologias
@@ -59,7 +63,7 @@ O frontend é o Banco de Alimentos do Recife: um serviço público ligado à Sec
 - Node.js 24 (LTS). Para conferir, rode `node -v`
 - Angular CLI: `npm install -g @angular/cli`
 - Git
-- Um backend para o frontend conversar: o publicado no Render (não precisa instalar nada) ou o seu próprio, rodando em `http://localhost:8080` (veja as instruções no repositório do backend)
+- Um backend para o frontend conversar: o publicado no Render (não precisa instalar nada) ou o seu próprio, rodando em `http://localhost:8080` (veja a seção "Como rodar o backend localmente" abaixo)
 
 ## Como rodar
 
@@ -75,6 +79,20 @@ Abra http://localhost:4200 no navegador.
 Por padrão o `ng serve` procura o backend em `http://localhost:8080`. Para usar o backend publicado no Render, troque temporariamente o `apiUrl` em `src/environments/environment.development.ts` por `https://banco-de-alimento-backend.onrender.com`. **Não faça commit dessa troca**: antes de commitar, rode `git restore src/environments/environment.development.ts`.
 
 O Render pode estar "dormindo". Se a primeira chamada demorar (até cerca de 1 minuto), é ele acordando.
+
+### Como rodar o backend localmente
+
+Para rodar o projeto completo na sua máquina, suba o backend antes do frontend (em outro terminal). Precisa de Java 21 (`java -version`) e Git; Maven e banco de dados não precisam ser instalados.
+
+```bash
+git clone https://github.com/BancoDeAlimento/banco-de-alimento-backend.git
+cd banco-de-alimento-backend
+./mvnw spring-boot:run      # Windows: mvnw.cmd spring-boot:run
+```
+
+A API sobe em `http://localhost:8080/api` (confira em `http://localhost:8080/api/impacto`). No perfil padrão não é preciso configurar nada: o CORS já libera `http://localhost:4200`, que é onde o `ng serve` roda. Os detalhes (endpoints, banco H2, variáveis de ambiente) estão no README do repositório do backend.
+
+Com o backend no ar, volte ao terminal do frontend, rode `ng serve` e abra http://localhost:4200. Para conferir a integração, preencha "Quero doar" e veja, na aba Network do navegador, o `POST http://localhost:8080/api/doacoes` com resposta `201`.
 
 ### Portas usadas
 
@@ -115,7 +133,7 @@ src/
 │   │   │   ├── formulario/         campo-texto, grupo-opcoes
 │   │   │   └── aviso, botao-falar, cartao-link, icone, sem-internet
 │   │   ├── servicos/               envio, impacto, leitura-em-voz-alta
-│   │   └── utilitarios/            telefone (validação)
+│   │   └── utilitarios/            telefone e documento (validação)
 │   ├── app.config.ts               configurações do app (rotas, HttpClient e service worker)
 │   ├── app.routes.ts               rotas
 │   └── app.ts / app.html           componente raiz
@@ -141,10 +159,13 @@ As rotas ficam em `src/app/app.routes.ts`, carregadas sob demanda (`loadComponen
 | --- | --- |
 | `/` | Início |
 | `/quero-ajudar` | Quero ajudar |
+| `/preciso-de-alimento` | Preciso de alimento |
+| `/pedir-alimento/passo-1` a `/pedir-alimento/passo-7` | Pedir alimento, em 7 passos (nome, idade, pessoas, local, contato, documento e CadÚnico) |
+| `/pedido-enviado` | Pedido enviado, com o código de atendimento |
+| `/quero-doar` | Quero doar |
+| `/cadastro-entidade` | Cadastro de entidade |
 | `/em-breve` | Em breve (telas que ainda não foram desenhadas) |
 | `**` | Página não encontrada (precisa ser sempre a última rota) |
-
-As demais rotas (doação, cadastro de entidade e pedir alimento) estão listadas no próprio `app.routes.ts`, separadas por comentários por parte do projeto.
 
 ## PWA
 
@@ -213,11 +234,11 @@ O navegador só aceita a resposta se o backend liberar a origem do frontend. A v
 
 ### Branches
 
-- A `main` é protegida: ninguém dá push direto nela.
+- A branch principal é a `main`, e ela deve estar sempre atualizada com o que foi entregue. Ela é protegida: ninguém dá push direto nela.
 - Nome da branch: `bda-<número do card>-<função>`, tudo minúsculo e separado por hífen.
   - Exemplo: `bda-21-integra-envio`
 - Uma branch por card do Jira. Depois do merge, a branch pode ser apagada. Não criar branch à toa.
-- O Pull Request da branch do card vai para a `develop`. Da `develop` o código segue para a `main` em outro Pull Request.
+- **O Pull Request da branch do card vai sempre para a `develop`, nunca direto para a `main`.** Da `develop` o código segue para a `main` em outro Pull Request.
 
 ### Commits
 
@@ -259,6 +280,7 @@ BDA-
 (passo a passo curto pra conferir)
 
 ## Checklist
+- [ ] O PR está apontando para a `develop` (não para a `main`)
 - [ ] Atualizei minha branch com a `develop` (`git fetch --all` e `git merge develop`)
 - [ ] O projeto roda sem erro (`ng build` e `ng test --watch=false`)
 - [ ] Os commits seguem o padrão (`feat:`, `fix:`, `docs:`) em português
